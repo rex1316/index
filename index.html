@@ -1114,19 +1114,42 @@ s.onerror=function(){done(null)};s.src='https://dict.youdao.com/jsonapi?jsonvers
 var oo=window.online;window.online=async function(q){return await oo(q)||await youdao(q)};
 var X=[];
 function parseAll(t){var out=[],seen={},wait=[],loose='';t.split('\n').forEach(function(l){
-l=l.replace(/[（(][^（()）]*[A-Za-z][^（()）]*[)）]/g,' ').replace(/\/[^\/\n]*\/|\[[^\]\n]*\]/g,' ').replace(/\S*[\u0250-\u02cc\u00e6\u00f0\u03b8\u014b]\S*/g,' ').replace(/\b(n|v|vt|vi|adj|adv|prep|conj|pron|int|num|art|aux)\s*\./gi,' ').replace(/[’]/g,"'");
-var parts=l.match(/[A-Za-z][A-Za-z'-]*(?:[ \t]+[A-Za-z][A-Za-z'-]*)*|[\u4e00-\u9fff（][\u4e00-\u9fff（）()；;，,、…· .]*/g)||[];
-var seq=parts.map(function(p){return{zh:zhRe.test(p),v:p.replace(/[\s；;，,、.（(]+$/,'').trim()}}).filter(function(p){return p.v&&(p.zh||p.v.length>1||/^[ai]$/i.test(p.v))});
-if(!seq.length)return;var ens=seq.filter(function(p){return!p.zh}),zs=seq.filter(function(p){return p.zh}).map(function(p){return p.v});
-if(!ens.length){var z=zs.join('；');if(wait.length){wait.shift().z=z}else loose=z;return}
-ens.forEach(function(p,i){var k=p.v.toLowerCase();if(seen[k]||/^[ai]$/.test(k))return;seen[k]=1;var z=ens.length===1?(zs.join('；')||loose):(zs.length===ens.length?zs[i]:'');var x={e:k,z:z};out.push(x);if(!z)wait.push(x)});loose=''});return out}
-function draw(msg){$('smr').innerHTML=X.length?'<div class="hint">'+(msg||'共 '+X.length+' 个，可直接修改')+'</div><div class="opt"><button class="gho" onclick="xAll(true)">全选</button><button class="gho" onclick="xAll(false)">全不选</button><button class="gho" onclick="xClear()">清空结果</button></div>'+X.map(function(x,i){return'<div class="row"><input type="checkbox" class="chk xc" '+(x.off?'':'checked')+' onchange="xSet('+i+',\'off\',!this.checked)"><div class="m"><input value="'+esc(x.e)+'" onchange="xSet('+i+',\'e\',this.value)"><input class="mi" value="'+esc(x.z)+'" placeholder="中文意思" onchange="xSet('+i+',\'z\',this.value)"></div><button class="x" onclick="xDel('+i+')">×</button></div>'}).join('')+'<button class="gho wide" style="margin:10px 0" onclick="xFill()">✨ 自动填写中文意思</button><button class="pri wide" onclick="xAdd()">✓ 加入所选</button>':''}
-window.smart=function(){X=parseAll($('sm').value);if(!X.length)return toast('没有找到英文单词');X.forEach(function(x){if(!x.z){var f=find(x.e);if(f)x.z=f.zh}});draw();if(X.some(function(x){return!x.z}))xFill()};
-window.xFill=async function(){var list=X.filter(function(x){return!x.z});if(!list.length)return toast('中文都已填好');var n=0;
-for(var i=0;i<list.length;i+=4){draw('正在查中文 '+Math.min(i+4,list.length)+' / '+list.length+'…');await Promise.all(list.slice(i,i+4).map(async function(x){var f=find(x.e),v=f&&f.zh?[f.zh]:await online(x.e);if(v)x.z=x.z||v.slice(0,3).join('；');else n++}))}
-draw(n?n+' 个没查到，可再点一次或手动填写':'中文已补齐')};
+var ipa='',keep=[];
+l=l.replace(/[’]/g,"'").replace(/\/\s*([^\/\u4e00-\u9fff]+?)\s*(\/|(?=[\u4e00-\u9fff])|$)|\[([^\]\u4e00-\u9fff]+)\]/,function(m,a,b,c){ipa=(a||c||'').trim();return' '});
+l=l.replace(/\S*[\u0250-\u02cc\u00e6\u00f0\u03b8\u014b]\S*/g,' ');
+l=l.replace(/[（(][^（()）]*[)）]/g,function(m){keep.push(m);return String.fromCharCode(0x9f00+keep.length-1)}).replace(/\b(n|v|vt|vi|adj|adv|prep|conj|pron|int|num|art|aux)\s*\./gi,' ');
+var seq=(l.match(/[A-Za-z][A-Za-z'-]*(?:[ \t]+[A-Za-z][A-Za-z'-]*)*|[\u4e00-\u9fff（][\u4e00-\u9fff（）()；;，,、…· .]*/g)||[]).map(function(v){return{zh:zhRe.test(v),v:v.replace(/[\s；;，,、.（(]+$/,'').trim().replace(/[\u9f00-\u9f30]/g,function(c){return keep[c.charCodeAt(0)-0x9f00]||c})}});
+var ens=seq.filter(function(p){return!p.zh&&p.v.length>1}),zs=seq.filter(function(p){return p.zh&&p.v}).map(function(p){return p.v});
+if(!ens.length){var z=zs.join('；');if(z){if(wait.length)wait.shift().z=z;else loose=z}return}
+ens.forEach(function(p,i){var k=p.v.toLowerCase();if(seen[k])return;seen[k]=1;var z=ens.length===1?(zs.join('；')||loose):(zs.length===ens.length?zs[i]:'');var x={e:k,z:z,p:ens.length===1?ipa:''};out.push(x);if(!z)wait.push(x)});loose=''});return out}
+function draw(msg){var old=$('xl'),top=old?old.scrollTop:0;
+$('smr').innerHTML=X.length?'<div class="hint">'+(msg||'共 '+X.length+' 个，可直接修改')+'</div><div class="opt"><button class="gho" onclick="xAll(true)">全选</button><button class="gho" onclick="xAll(false)">全不选</button><button class="gho" onclick="xClear()">清空结果</button></div><div class="opt" style="margin-top:8px"><button class="gho" style="flex:1" onclick="xFix()">🪄 一键纠正</button><button class="gho" style="flex:1" onclick="xFill()">✨ 填中文</button></div><button class="pri wide" style="margin:8px 0" onclick="xAdd()">✓ 加入所选</button><div id="xl" style="max-height:48vh;overflow-y:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:14px;padding:0 8px">'+X.map(function(x,i){return'<div class="row" style="padding:6px 0;gap:6px"><input type="checkbox" class="chk xc" '+(x.off?'':'checked')+' onchange="xSet('+i+',\'off\',!this.checked)"><div class="m"><div style="display:flex;gap:6px"><input style="flex:2;min-width:0;padding:8px" value="'+esc(x.e)+'" onchange="xSet('+i+',\'e\',this.value)"><input style="flex:3;min-width:0;padding:8px" value="'+esc(x.z)+'" placeholder="中文意思" onchange="xSet('+i+',\'z\',this.value)"></div>'+(x.note?'<div class="e" style="color:var(--wr)">'+esc(x.note)+'</div>':'')+'</div><button class="x" title="联网改中文" style="font-size:16px" onclick="xOne('+i+')">🪄</button><button class="x" onclick="xDel('+i+')">×</button></div>'}).join('')+'</div>':'';
+if($('xl'))$('xl').scrollTop=top}
+/* 只认词典里的结果，避免乱码被机翻出中文 */
+var yn=0;function dict(q){return new Promise(function(res){var n='ydx'+(++yn),s=document.createElement('script'),t=setTimeout(function(){done(null)},6000);function done(v){clearTimeout(t);window[n]=function(){};s.remove();res(v)}
+window[n]=function(r){var w=r&&r.ec&&r.ec.word&&r.ec.word[0]&&r.ec.word[0].trs||[];var y=r&&r.ec&&r.ec.word&&r.ec.word[0]||{};done({p:(cfg.acc==='en-GB'?y.ukphone||y.usphone:y.usphone||y.ukphone)||'',zh:w.map(function(a){return a.tr&&a.tr[0]&&a.tr[0].l&&a.tr[0].l.i&&a.tr[0].l.i[0]}).filter(Boolean).slice(0,3).join('；'),typo:r&&r.typos&&r.typos.typo&&r.typos.typo[0]&&r.typos.typo[0].word})};
+s.onerror=function(){done(null)};s.src='https://dict.youdao.com/jsonapi?jsonversion=2&q='+encodeURIComponent(q)+'&callback='+n;document.head.appendChild(s)})}
+function dist(a,b){var p=[],i,j,d,t;for(j=0;j<=b.length;j++)p[j]=j;for(i=1;i<=a.length;i++){d=p[0];p[0]=i;for(j=1;j<=b.length;j++){t=p[j];p[j]=Math.min(t+1,p[j-1]+1,d+(a[i-1]===b[j-1]?0:1));d=t}}return p[b.length]}
+async function batch(list,label,fn){for(var i=0;i<list.length;i+=4){draw(label+' '+Math.min(i+4,list.length)+' / '+list.length+'…');await Promise.all(list.slice(i,i+4).map(fn))}}
+/* force=true：用联网结果替换中文和音标；否则只补空缺、改拼写 */
+async function fix(x,force){var q=x.e.trim().toLowerCase(),r=await dict(q),f=find(q);x.note='';
+function use(z,ip){if(z&&(force||!x.z))x.z=z;if(ip&&(force||!x.p))x.p=ip}
+if(r&&r.zh){use(r.zh,r.p);return'ok'}
+if(f&&f.zh){use(f.zh,f.ipa);return force&&!r?'fail':'ok'}
+if(!r)return'fail';
+var c=r.typo?[r.typo]:[],s=await tfetch('https://api.datamuse.com/sug?max=5&s='+encodeURIComponent(q));(s||[]).forEach(function(a){c.push(a.word)});
+for(var w of c){w=String(w).toLowerCase();if(w===q||dist(q,w)>(q.length<5?1:2))continue;var d=await dict(w),h=find(w),z=(d&&d.zh)||(h&&h.zh);if(z){x.e=w;x.off=false;x.p='';use(z,(d&&d.p)||(h&&h.ipa));x.note='已纠正，原来是 '+q;return'fixed'}}
+if(x.own){x.note='词典没查到，保留了你写的内容，请检查拼写';return'bad'}
+x.off=true;x.note='认不出这个词，已取消勾选';return'bad'}
+window.xFix=async function(){var n={fixed:0,bad:0,fail:0,ok:0};await batch(X.slice(),'正在纠正',async function(x){n[await fix(x)]++});
+draw('改正拼写 '+n.fixed+' 个，认不出 '+n.bad+' 个'+(n.fail?'，联网失败 '+n.fail+' 个':''))};
+window.xOne=async function(i){var x=X[i];toast('查询中…');var r=await fix(x,true);draw();toast(r==='fail'?'联网失败，保留原内容':r==='bad'?'没查到':'已按联网结果更新')};
+window.smart=function(){X=parseAll($('sm').value);if(!X.length)return toast('没有找到英文单词');X.forEach(function(x){x.own=!!(x.z||x.p);var f=find(x.e);if(f){if(!x.z)x.z=f.zh;if(!x.p)x.p=f.ipa||''}});draw();$('smr').scrollIntoView({behavior:'smooth'});if(X.some(function(x){return!x.z}))xFill()};
+window.xFill=async function(){var list=X.filter(function(x){return!x.z});if(!list.length)return toast('中文都已填好');
+await batch(list,'正在查中文',async function(x){var f=find(x.e),z=f&&f.zh;if(!z){var r=await dict(x.e);if(r)z=r.zh;if(!z&&(!r||x.e.indexOf(' ')>0)){var v=await online(x.e);if(v)z=v.slice(0,3).join('；')}}if(z)x.z=x.z||z});
+var n=X.filter(function(x){return!x.z}).length;draw(n?n+' 个没查到，可点“一键纠正”':'中文已补齐')};
 window.xSet=function(i,k,v){X[i][k]=v};window.xDel=function(i){X.splice(i,1);draw()};window.xClear=function(){X=[];draw()};window.xAll=function(c){X.forEach(function(x){x.off=!c});draw()};
-window.xAdd=function(){var n=0;X=X.filter(function(x){if(!x.off){var f=find(x.e);if(addWord(x.e,f&&f.ipa?'/'+f.ipa+'/':'',x.z,'')){n++;return false}}return true});draw();if(!X.length)$('sm').value='';toast('加入 '+n+' 个'+(X.length?'，没中文的还留着':''))};
+window.xAdd=function(){var n=0;X=X.filter(function(x){if(!x.off){var f=find(x.e);if(addWord(x.e,x.p?'/'+x.p.replace(/^\/|\/$/g,'')+'/':f&&f.ipa?'/'+f.ipa+'/':'',x.z,'')){n++;return false}}return true});draw();if(!X.length)$('sm').value='';toast('加入 '+n+' 个'+(X.length?'，没中文的还留着':''))};
 
 /* 3 文章 */
 var oe=window.edit,os=window.saveA,grp='';
@@ -1437,7 +1460,7 @@ on('[data-h]',async function(e){var x=h[e.dataset.h];toast('下载中…');try{v
 
 /* 智能提取：同一行里连着的很多单词要拆开 */
 var sm=window.smart,PART=/^(up|down|out|in|on|off|of|to|for|with|after|at|from|about|into|over|away|back|by)$/i;
-window.smart=function(){var t=$('sm'),o=t.value;t.value=o.replace(/[A-Za-z][A-Za-z'’-]*(?:[ \t\u00a0\u3000]+[A-Za-z][A-Za-z'’-]*)+/g,function(r){var p=r.split(/[ \t\u00a0\u3000]+/);var out=[];p.forEach(function(x){var n=out.length-1;if(n>=0&&PART.test(x)&&out[n].indexOf(' ')<0)out[n]+=' '+x;else out.push(x)});return out.join('\n')});sm();t.value=o};
+window.smart=function(){var t=$('sm'),o=t.value;t.value=o.split('\n').map(function(l){return/[\u4e00-\u9fff\/\[]/.test(l)?l:l.replace(/[A-Za-z][A-Za-z'’-]*(?:[ \t\u00a0\u3000]+[A-Za-z][A-Za-z'’-]*)+/g,function(r){var p=r.split(/[ \t\u00a0\u3000]+/);var out=[];p.forEach(function(x){var n=out.length-1;if(n>=0&&PART.test(x)&&out[n].indexOf(' ')<0)out[n]+=' '+x;else out.push(x)});return out.join('\n')})}).join('\n');sm();t.value=o};
 
 /* 悬浮球：红色书签 + 涂鸦铅笔 */
 var pin=false;
@@ -1684,6 +1707,163 @@ document.body.insertAdjacentHTML('beforeend','<div class="sht" id="sht"><div><bu
 $('mkd').onclick=function(){delete data()[k];artPut(curA());marks();shut()}},true);
 
 renderToday();
+})();
+</script>
+<script>
+(function(){
+function L(s){return s.trim().split('\n').map(function(x){return x.split('|')})}
+var T={
+'不规则动词':L(`be|was/were, been|是
+become|became, become|变成
+begin|began, begun|开始
+break|broke, broken|打破
+bring|brought, brought|带来
+build|built, built|建造
+buy|bought, bought|买
+catch|caught, caught|抓住
+choose|chose, chosen|选择
+come|came, come|来
+cost|cost, cost|花费
+cut|cut, cut|切
+do|did, done|做
+draw|drew, drawn|画
+drink|drank, drunk|喝
+drive|drove, driven|开车
+eat|ate, eaten|吃
+fall|fell, fallen|落下
+feel|felt, felt|感觉
+fight|fought, fought|打架
+find|found, found|找到
+fly|flew, flown|飞
+forget|forgot, forgotten|忘记
+get|got, got/gotten|得到
+give|gave, given|给
+go|went, gone|去
+grow|grew, grown|生长
+have|had, had|有
+hear|heard, heard|听见
+hide|hid, hidden|躲藏
+hold|held, held|握住
+keep|kept, kept|保持
+know|knew, known|知道
+lead|led, led|带领
+leave|left, left|离开
+lend|lent, lent|借出
+lose|lost, lost|失去
+make|made, made|制作
+meet|met, met|遇见
+pay|paid, paid|支付
+read|read, read|读
+ride|rode, ridden|骑
+rise|rose, risen|上升
+run|ran, run|跑
+say|said, said|说
+see|saw, seen|看见
+sell|sold, sold|卖
+send|sent, sent|发送
+sing|sang, sung|唱歌
+sit|sat, sat|坐
+sleep|slept, slept|睡觉
+speak|spoke, spoken|说话
+spend|spent, spent|花费
+stand|stood, stood|站
+swim|swam, swum|游泳
+take|took, taken|拿
+teach|taught, taught|教
+tell|told, told|告诉
+think|thought, thought|认为
+throw|threw, thrown|扔
+understand|understood, understood|理解
+wake|woke, woken|醒来
+wear|wore, worn|穿
+win|won, won|赢
+write|wrote, written|写`),
+'短语搭配':L(`look after|She looks after her brother.|照顾
+look for|I'm looking for my keys.|寻找
+look forward to|I look forward to seeing you.|期待
+find out|I want to find out the truth.|查明
+give up|Don't give up.|放弃
+put off|We put off the meeting.|推迟
+take off|The plane took off.|起飞；脱下
+get along with|I get along with my neighbours.|与…相处
+come up with|She came up with an idea.|想出
+run out of|We've run out of milk.|用完
+carry out|They carried out the plan.|执行
+turn down|He turned down the offer.|拒绝；调低
+figure out|I can't figure it out.|弄明白
+end up|We ended up staying home.|最终
+work out|We can work out the problem.|解决；锻炼
+make a decision|We need to make a decision.|做决定
+make progress|You're making progress.|取得进步
+make an effort|Please make an effort.|努力
+take responsibility|Take responsibility for it.|承担责任
+pay attention to|Pay attention to details.|注意
+have access to|We have access to the library.|能使用
+keep in touch|Let's keep in touch.|保持联系
+public transport|Public transport is cheap.|公共交通
+climate change|Climate change affects us.|气候变化
+quality of life|Exercise improves quality of life.|生活质量
+be likely to|Prices are likely to rise.|很可能
+be aware of|Be aware of the risks.|意识到
+a wide range of|We offer a wide range of courses.|各种各样的`),
+'语法速查':L(`一般现在时|动词原形／三单加 s|She works every day.
+现在进行时|am/is/are + doing|I am studying now.
+一般过去时|动词过去式|I bought a book yesterday.
+过去进行时|was/were + doing|I was driving when you called.
+现在完成时|have/has + 过去分词|I have lived here for five years.
+过去完成时|had + 过去分词|She had left before I arrived.
+将来时|will 或 be going to + 原形|I'm going to study tonight.
+被动语态|be + 过去分词|The room is cleaned every day.
+第一类条件句|If + 现在时，will + 原形|If it rains, I will stay home.
+第二类条件句|If + 过去式，would + 原形|If I had time, I would travel.
+第三类条件句|If + had done，would have done|If I had known, I would have helped.
+应该做却没做|should have + 过去分词|You should have told me.
+定语从句|who 指人，which 指物，that 皆可|The man who called is my teacher.
+间接疑问句|疑问词 + 主语 + 动词|Do you know where he lives?
+used to|过去常常 + 原形|I used to play games.
+be used to|习惯于 + doing|I'm used to getting up early.
+动名词|enjoy / finish + doing|I enjoy reading.
+不定式|want / decide + to do|I decided to go.
+since 与 for|since 接时间点，for 接一段时间|for two years / since 2020
+比较级|比较级 + than|This is easier than that.`),
+'雅思口语':L(`工作与学习|What do you do? Do you enjoy it?|Describe a job you would like to do.
+家乡|Where is your hometown?|Describe a place in your hometown you like.
+科技|What technology do you use daily?|Describe a useful piece of technology.
+阅读|Do you enjoy reading?|Describe a book you found useful.
+旅行|Do you like travelling?|Describe a place you want to visit.
+食物|Do you often cook?|Describe a meal you enjoyed with others.
+朋友|How do you spend time with friends?|Describe a person who helped you.
+环境|Is pollution a problem near you?|Describe an environmental problem.
+运动|Do you exercise regularly?|Describe an activity that keeps you healthy.
+时间管理|Are you good at managing time?|Describe a time you were very busy.`),
+'雅思写作':L(`开头|It is often argued that...|人们常认为……
+表达观点|From my perspective, ...|在我看来……
+补充|Furthermore, ...|此外……
+让步|Admittedly, ...|诚然……
+对比|On the other hand, ...|另一方面……
+原因|This is largely because...|这主要是因为……
+结果|As a consequence, ...|因此……
+举例|A clear example of this is...|一个明显的例子是……
+总结|Taking everything into account, ...|综合来看……
+图表|The figure increased steadily.|数字稳步上升
+图表|It reached a peak of...|达到峰值……
+题目|Schools should focus on practical skills. Do you agree?|教育
+题目|Technology has weakened relationships. Discuss both views.|科技
+题目|What are the causes of traffic congestion and the solutions?|交通
+题目|Should governments or individuals protect public health?|健康`)};
+var tab_='不规则动词';
+function toolbox(){shut();document.body.insertAdjacentHTML('beforeend','<div class="sht" id="sht"><div style="height:85vh"><div class="lab">学习工具箱</div><div class="g3">'+Object.keys(T).concat('专注计时').map(function(k){return'<button class="gho" data-tk="'+k+'" style="'+(k===tab_?'background:var(--acs);color:var(--ac)':'')+'">'+k+'</button>'}).join('')+'</div><div id="tb"></div><button class="gho wide" onclick="shut()">关闭</button></div></div>');
+document.querySelectorAll('[data-tk]').forEach(function(b){b.onclick=function(){tab_=b.dataset.tk;toolbox()}});body()}
+function body(){var box=$('tb');if(tab_==='专注计时')return timer(box);box.innerHTML='<input id="tq" placeholder="搜索" style="margin:10px 0"><div id="tl"></div>';$('tq').oninput=list;list()}
+function list(){var q=$('tq').value.trim().toLowerCase(),rows=T[tab_].filter(function(x){return x.join(' ').toLowerCase().indexOf(q)>=0}),add=tab_==='不规则动词'||tab_==='短语搭配';
+$('tl').innerHTML=rows.map(function(x,i){var say=tab_==='语法速查'?x[2]:tab_==='雅思口语'?x[1]+' '+x[2]:tab_==='雅思写作'?x[1]:x[0]+(tab_==='不规则动词'?', '+x[1].replace(/\//g,' '):'. '+x[1]);return'<div class="row"><div class="m"><div class="w">'+esc(x[0])+'</div><div class="d">'+esc(x[1])+'</div><div class="d">'+esc(x[2])+'</div></div><button class="spk" data-s="'+esc(say)+'">🔊</button>'+(add?'<button class="spk" data-a="'+i+'">＋</button>':'')+'</div>'}).join('')||'<div class="empty">没有找到</div>';
+document.querySelectorAll('[data-s]').forEach(function(b){b.onclick=function(){speak(b.dataset.s)}});document.querySelectorAll('[data-a]').forEach(function(b){b.onclick=function(){var x=rows[b.dataset.a],n=W.length;addWord(x[0],'',x[2],tab_==='短语搭配'?x[1]:'过去式/分词：'+x[1]);if(W.length>n)toast('已加入词库')}})}
+var tm,end=0;
+function timer(box){box.innerHTML='<div class="big" id="clk" style="text-align:center;font-size:56px;margin:24px 0">'+(end?'':'25:00')+'</div><div class="g3">'+[15,25,45].map(function(m){return'<button class="gho" data-m="'+m+'">'+m+' 分钟</button>'}).join('')+'</div><button class="gho wide" id="stp" style="margin:8px 0">停止</button>';
+function show(){var s=Math.max(0,Math.round((end-Date.now())/1000)),c=$('clk');if(c&&end)c.textContent=p2(Math.floor(s/60))+':'+p2(s%60);if(end&&!s){end=0;clearInterval(tm);toast('专注完成，休息一下');speak('Time is up')}}
+function run(){clearInterval(tm);tm=setInterval(show,500);show()}
+box.querySelectorAll('[data-m]').forEach(function(b){b.onclick=function(){end=Date.now()+b.dataset.m*6e4;run()}});$('stp').onclick=function(){end=0;clearInterval(tm);$('clk').textContent='25:00'};if(end)show()}
+var rm=window.renderMe;window.renderMe=function(){rm();$('p-me').insertAdjacentHTML('beforeend','<div class="card"><div class="lab">学习工具箱</div><button class="pri wide" id="tbx">🧰 动词 · 短语 · 语法 · 雅思 · 计时</button></div>');$('tbx').onclick=toolbox};
 })();
 </script>
 </body>
